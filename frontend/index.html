@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evaluador de Fórmulas Lógicas</title>
+
+    <!-- FuenteOutfit de Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+    <!-- D3.js v7 para el árbol sintáctico -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+
+    <!-- Estilos de la aplicación -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Fondos animados de Glassmorphism (Blobs) -->
+    <div class="background-elements">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <main class="container">
+        <!-- Header -->
+        <header>
+            <h1>Fórmulas <span>Lógicas y Matemáticas</span></h1>
+            <p>
+                Valida, parsea y visualiza el orden de evaluación de fórmulas lógicas con paréntesis anidados.
+            </p>
+        </header>
+
+        <!-- Variables & Input Panel -->
+        <div class="control-grid">
+            <!-- Panel de Control de Variables -->
+            <section class="variables-section glass-panel">
+                <h2>Asignación de Variables</h2>
+                <p class="section-desc">Define los valores de verdad para evaluar la fórmula.</p>
+                
+                <div class="variables-container">
+                    <!-- Variable A -->
+                    <div class="variable-card" id="card-A">
+                        <span class="var-name">A</span>
+                        <label class="switch">
+                            <input type="checkbox" id="var-A" checked>
+                            <span class="slider"></span>
+                        </label>
+                        <span class="var-status" id="status-A">VERDADERO</span>
+                    </div>
+
+                    <!-- Variable B -->
+                    <div class="variable-card" id="card-B">
+                        <span class="var-name">B</span>
+                        <label class="switch">
+                            <input type="checkbox" id="var-B">
+                            <span class="slider"></span>
+                        </label>
+                        <span class="var-status" id="status-B">FALSO</span>
+                    </div>
+
+                    <!-- Variable C -->
+                    <div class="variable-card" id="card-C">
+                        <span class="var-name">C</span>
+                        <label class="switch">
+                            <input type="checkbox" id="var-C" checked>
+                            <span class="slider"></span>
+                        </label>
+                        <span class="var-status" id="status-C">VERDADERO</span>
+                    </div>
+                </div>
+
+                <div class="btn-group">
+                    <button type="button" id="random-vars-btn" class="secondary-btn">
+                        <span>Valores Aleatorios</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Panel de Entrada de Expresión -->
+            <section class="input-section glass-panel">
+                <h2>Expresión Lógica</h2>
+                <p class="section-desc">Escribe una fórmula lógica utilizando AND, OR, NOT y paréntesis.</p>
+
+                <form id="parse-form">
+                    <div class="input-group">
+                        <input type="text" id="expression-input"
+                               placeholder="Ej: ((A AND B) OR (NOT C))"
+                               autocomplete="off" required>
+
+                        <button type="submit" id="submit-btn">
+                            <span>Evaluar</span>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                <polyline points="12 5 19 12 12 19"></polyline>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="examples-container">
+                        <span class="examples-label">Ejemplos:</span>
+                        <button type="button" class="example-btn">((A AND B) OR (NOT C))</button>
+                        <button type="button" class="example-btn">(A OR B) AND (NOT C)</button>
+                        <button type="button" class="example-btn">NOT (A AND B AND C)</button>
+                        <button type="button" class="example-btn">A OR NOT (B AND C)</button>
+                    </div>
+
+                    <div id="status-message" class="status-message hidden"></div>
+                </form>
+            </section>
+        </div>
+
+        <!-- Panel de Resultado de Evaluación -->
+        <section id="result-panel" class="glass-panel hidden">
+            <div class="result-header">
+                <h2>Resultado de la Evaluación</h2>
+                <div class="result-badge" id="final-result-badge">
+                    <span>FALSO</span>
+                </div>
+            </div>
+            
+            <div class="evaluation-flow">
+                <h3>Orden de Evaluación Paso a Paso</h3>
+                <p class="section-desc">A continuación se detalla cómo el compilador evalúa los nodos del árbol en post-orden.</p>
+                <div class="table-wrapper">
+                    <table id="evaluation-table">
+                        <thead>
+                            <tr>
+                                <th>Orden</th>
+                                <th>Operación</th>
+                                <th>Subexpresión</th>
+                                <th>Valores Sustituidos</th>
+                                <th>Resultado</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tablas de Lexer y Parser -->
+        <div class="tables-row">
+            <!-- Tabla de Tokens -->
+            <section id="token-section" class="glass-panel hidden">
+                <h2>Tabla de Tokens (Análisis Léxico)</h2>
+                <div class="table-wrapper">
+                    <table id="token-table">
+                        <thead>
+                            <tr>
+                                <th>Token</th>
+                                <th>Lexema</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tabla de Derivación -->
+            <section id="derivation-section" class="glass-panel hidden">
+                <h2>Tabla de Derivación (Gramática)</h2>
+                <div class="table-wrapper">
+                    <table id="derivation-table">
+                        <thead>
+                            <tr>
+                                <th>Paso</th>
+                                <th>Producción Aplicada</th>
+                                <th>Forma Sentencial</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- Árbol de Derivación -->
+        <section class="tree-section glass-panel">
+            <h2>Árbol de Derivación Sintáctica</h2>
+            <div class="tree-container" id="tree-container">
+                <div id="empty-state">
+                    <p>Ingresa una expresión y presiona "Evaluar" para generar el árbol sintáctico aquí.</p>
+                </div>
+            </div>
+        </section>
+
+
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
