@@ -11,6 +11,7 @@ from typing import Dict, Optional
 
 from core.analizador import AnalizadorSintactico
 from core.evaluador import EvaluadorLógico
+from core.thompson import generar_thompson_completo
 
 app = FastAPI(
     title="Logical Formula Parser & Evaluator API",
@@ -57,6 +58,30 @@ def parse_expression(request: ExpressionRequest):
         
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/thompson")
+def thompson_construction(request: ExpressionRequest):
+    """
+    Aplica la Construcción de Thompson sobre la expresión regular del lenguaje de tokens.
+    
+    Devuelve:
+    - NFA serializado (estados + transiciones incluyendo ε)
+    - Estadísticas del autómata
+    - Simulación del NFA sobre cada token de la expresión ingresada
+    """
+    try:
+        # Tokenizar la expresión primero para obtener los lexemas
+        analizador = AnalizadorSintactico(request.expression)
+        tokens = analizador.obtener_tokens()
+        
+        # Construir el NFA por Thompson y simular sobre los tokens
+        resultado = generar_thompson_completo(tokens)
+        return resultado
+
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 
 if __name__ == "__main__":
     import uvicorn

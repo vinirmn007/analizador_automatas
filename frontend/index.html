@@ -186,6 +186,57 @@
             </div>
         </section>
 
+        <!-- ============================================================ -->
+        <!-- Sección: Construcción de Thompson (NFA)                       -->
+        <!-- ============================================================ -->
+        <section id="thompson-section" class="glass-panel hidden">
+            <div class="thompson-header">
+                <div>
+                    <h2>Construcción de Thompson <span class="thompson-badge">NFA</span></h2>
+                    <p class="section-desc">
+                        NFA construido aplicando el algoritmo de Thompson sobre la Expresión Regular del lenguaje de tokens.
+                        <code class="regex-code">TOKEN := AND | OR | NOT | [A-C] | '(' | ')'</code>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Estadísticas del NFA -->
+            <div id="nfa-stats" class="nfa-stats-grid"></div>
+
+            <!-- Simulación del NFA por token -->
+            <div class="thompson-subsection">
+                <h3>Simulación del NFA por Token</h3>
+                <p class="section-desc">El NFA procesa cada token de la expresión. Se muestran los pasos de la ε-clausura en cada transición.</p>
+                <div id="nfa-simulation-cards" class="sim-cards-container"></div>
+            </div>
+
+            <!-- Tabla de Transiciones del NFA -->
+            <div class="thompson-subsection">
+                <h3>Tabla de Transiciones del NFA</h3>
+                <p class="section-desc">Todas las transiciones del NFA incluyendo las transiciones ε (vacío).</p>
+                <div class="table-wrapper">
+                    <table id="nfa-transitions-table">
+                        <thead>
+                            <tr>
+                                <th>Estado Origen</th>
+                                <th>Símbolo</th>
+                                <th>Estado Destino</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Diagrama visual del NFA -->
+            <div class="thompson-subsection">
+                <h3>Diagrama del NFA</h3>
+                <p class="section-desc">Visualización de los estados y transiciones del autómata. Los estados dobles (⊙) son el estado inicial y de aceptación.</p>
+                <div id="nfa-graph-container" class="nfa-graph-container">
+                    <svg id="nfa-svg"></svg>
+                </div>
+            </div>
+        </section>
 
     </main>
 

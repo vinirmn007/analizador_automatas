@@ -312,6 +312,277 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // ------------------------------------------------------------------
+    // Thompson Construction: Llamada a /api/thompson y renderizado
+    // ------------------------------------------------------------------
+
+    const thompsonSection = document.getElementById('thompson-section');
+
+    /**
+     * Llama al endpoint /api/thompson y dispara el renderizado completo.
+     */
+    async function fetchAndRenderThompson(expression, variables) {
+        try {
+            const resp = await fetch('http://localhost:8000/api/thompson', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ expression, variables })
+            });
+            if (!resp.ok) return; // silencioso si falla
+            const data = await resp.json();
+
+            thompsonSection.classList.remove('hidden');
+
+            renderNFAStats(data.estadisticas);
+            renderSimulationCards(data.simulaciones);
+            renderTransitionsTable(data.nfa.transitions);
+            renderNFAGraph(data.nfa);
+
+        } catch (_) {
+            // No bloquear si el endpoint falla
+        }
+    }
+
+    /**
+     * Renderiza las tarjetas de estadísticas del NFA.
+     */
+    function renderNFAStats(stats) {
+        const container = document.getElementById('nfa-stats');
+        container.innerHTML = '';
+
+        const items = [
+            { label: 'Total Estados', value: stats.total_estados, sub: 'estados del NFA' },
+            { label: 'Transiciones', value: stats.total_transiciones, sub: 'incl. ε-transiciones' },
+            { label: 'Estado Inicial', value: stats.estado_inicial, sub: 'q start' },
+            { label: 'Estado Final', value: stats.estado_aceptacion, sub: 'q accept' },
+            { label: 'Tokens', value: stats.tokens_reconocidos.length, sub: 'tipos reconocidos' },
+        ];
+
+        items.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'stat-card';
+            card.innerHTML = `
+                <span class="stat-label">${item.label}</span>
+                <span class="stat-value">${item.value}</span>
+                <span class="stat-sub">${item.sub}</span>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    /**
+     * Renderiza las tarjetas de simulación NFA por token.
+     */
+    function renderSimulationCards(simulaciones) {
+        const container = document.getElementById('nfa-simulation-cards');
+        container.innerHTML = '';
+
+        simulaciones.forEach(sim => {
+            const card = document.createElement('div');
+            card.className = `sim-card ${sim.aceptada ? 'accepted' : 'rejected'}`;
+
+            const stepsHtml = sim.traza.map(t => `
+                <div class="sim-step">
+                    <span class="sim-step-sym">${t.simbolo === 'ε' ? 'ε' : `'${t.simbolo}'`}</span>
+                    <span class="sim-step-states">{${t.estados.join(', ')}}</span>
+                </div>
+            `).join('');
+
+            card.innerHTML = `
+                <div class="sim-token-name">${sim.token}</div>
+                <div class="sim-lexeme">${sim.lexema}</div>
+                <div class="sim-result ${sim.aceptada ? 'ok' : 'err'}">
+                    ${sim.aceptada ? '✓ ACEPTADA' : '✗ RECHAZADA'}
+                </div>
+                <div class="sim-steps">${stepsHtml}</div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    /**
+     * Renderiza la tabla de transiciones del NFA.
+     */
+    function renderTransitionsTable(transitions) {
+        const tbody = document.querySelector('#nfa-transitions-table tbody');
+        tbody.innerHTML = '';
+
+        transitions.forEach(t => {
+            const tr = document.createElement('tr');
+            // Highlight ε transitions with special styling
+            const symDisplay = t.symbol === 'ε'
+                ? `<span style="color:var(--accent-purple);font-size:1.1em">ε</span>`
+                : `<span>${t.symbol}</span>`;
+            tr.innerHTML = `
+                <td>${t.from_label}</td>
+                <td style="text-align:center">${symDisplay}</td>
+                <td>${t.to_label}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    /**
+     * Renderiza el diagrama visual del NFA usando D3.js force layout.
+     */
+    function renderNFAGraph(nfaData) {
+        // Limpiar SVG anterior
+        const svgEl = document.getElementById('nfa-svg');
+        svgEl.innerHTML = '';
+
+        const container = document.getElementById('nfa-graph-container');
+        const W = container.clientWidth;
+        const H = container.clientHeight;
+
+        const svg = d3.select('#nfa-svg')
+            .attr('width', W)
+            .attr('height', H);
+
+        // Definir marcador de flecha
+        svg.append('defs').append('marker')
+            .attr('id', 'arrow')
+            .attr('viewBox', '0 -5 10 10')
+            .attr('refX', 22)
+            .attr('refY', 0)
+            .attr('markerWidth', 6)
+            .attr('markerHeight', 6)
+            .attr('orient', 'auto')
+            .append('path')
+            .attr('d', 'M0,-5L10,0L0,5')
+            .attr('fill', 'rgba(255,255,255,0.3)');
+
+        const startId  = nfaData.start;
+        const acceptId = nfaData.accept;
+
+        // Preparar nodos y enlaces para D3 force
+        const nodes = nfaData.states.map(s => ({
+            id: s.id,
+            label: s.label,
+            isStart:  s.id === startId,
+            isAccept: s.id === acceptId
+        }));
+
+        const linksRaw = nfaData.transitions;
+
+        // Agrupar transiciones paralelas para curvarlas
+        const linkMap = {};
+        linksRaw.forEach(t => {
+            const key = `${t.from}-${t.to}`;
+            if (!linkMap[key]) linkMap[key] = { from: t.from, to: t.to, symbols: [] };
+            linkMap[key].symbols.push(t.symbol);
+        });
+
+        const links = Object.values(linkMap).map(l => ({
+            source: l.from,
+            target: l.to,
+            label: l.symbols.join(','),
+            isEpsilon: l.symbols.every(s => s === 'ε'),
+            isSelf: l.from === l.to
+        }));
+
+        // Grupo principal con zoom/pan
+        const g = svg.append('g');
+        svg.call(d3.zoom().scaleExtent([0.15, 3]).on('zoom', e => {
+            g.attr('transform', e.transform);
+        }));
+
+        // Simulación de fuerzas
+        const simulation = d3.forceSimulation(nodes)
+            .force('link', d3.forceLink(links).id(d => d.id).distance(80).strength(0.4))
+            .force('charge', d3.forceManyBody().strength(-300))
+            .force('center', d3.forceCenter(W / 2, H / 2))
+            .force('collision', d3.forceCollide(35));
+
+        // Dibujar aristas
+        const linkGroup = g.append('g').attr('class', 'links');
+        const linkElements = linkGroup.selectAll('.nfa-link')
+            .data(links.filter(l => !l.isSelf))
+            .enter().append('line')
+            .attr('class', d => `nfa-link ${d.isEpsilon ? 'epsilon' : ''}`)
+            .attr('marker-end', 'url(#arrow)');
+
+        // Etiquetas de aristas
+        const labelElements = linkGroup.selectAll('.nfa-label')
+            .data(links.filter(l => !l.isSelf))
+            .enter().append('text')
+            .attr('class', d => `nfa-label ${d.isEpsilon ? 'epsilon' : ''}`)
+            .text(d => d.label);
+
+        // Self-loops como arcos SVG
+        const selfLoops = links.filter(l => l.isSelf);
+
+        // Dibujar nodos
+        const nodeGroup = g.append('g').attr('class', 'nodes');
+        const nodeElements = nodeGroup.selectAll('.nfa-node')
+            .data(nodes)
+            .enter().append('g')
+            .attr('class', d => {
+                let cls = 'nfa-node';
+                if (d.isStart && d.isAccept) cls += ' start-accept';
+                else if (d.isStart) cls += ' start';
+                else if (d.isAccept) cls += ' accept';
+                return cls;
+            })
+            .call(d3.drag()
+                .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+                .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
+                .on('end',   (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+            );
+
+        nodeElements.append('circle').attr('r', 18);
+        nodeElements.append('text')
+            .attr('text-anchor', 'middle')
+            .attr('dy', '0.35em')
+            .text(d => d.label);
+
+        // Tooltip visual: mostrar inicio/fin con ícono
+        nodeElements.filter(d => d.isStart).append('text')
+            .attr('text-anchor', 'middle')
+            .attr('dy', '-26px')
+            .attr('font-size', '10px')
+            .attr('fill', '#8b5cf6')
+            .text('▶ inicio');
+
+        nodeElements.filter(d => d.isAccept).append('text')
+            .attr('text-anchor', 'middle')
+            .attr('dy', '34px')
+            .attr('font-size', '10px')
+            .attr('fill', '#10b981')
+            .text('⊙ acepta');
+
+        // Tick: actualizar posiciones
+        simulation.on('tick', () => {
+            linkElements
+                .attr('x1', d => d.source.x)
+                .attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x)
+                .attr('y2', d => d.target.y);
+
+            labelElements
+                .attr('x', d => (d.source.x + d.target.x) / 2)
+                .attr('y', d => (d.source.y + d.target.y) / 2 - 6);
+
+            nodeElements.attr('transform', d => `translate(${d.x},${d.y})`);
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Enganchamos Thompson al submit del formulario
+    // ------------------------------------------------------------------
+    // Override del listener original para llamar a Thompson también
+    form.addEventListener('submit', async (e) => {
+        // El listener original ya maneja el parse; aquí sólo llamamos Thompson
+        const expression = input.value.trim();
+        const variables = {
+            'A': checkA.checked,
+            'B': checkB.checked,
+            'C': checkC.checked
+        };
+        if (expression) {
+            await fetchAndRenderThompson(expression, variables);
+        }
+    });
+
 });
 
 
