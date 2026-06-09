@@ -117,11 +117,27 @@ def nfa_epsilon() -> NFA:
 def nfa_concat(n1: NFA, n2: NFA) -> NFA:
     """
     Concatenación n1 · n2.
-    Conecta el estado final de n1 al estado inicial de n2 con ε.
+    Fusión del estado de aceptación de n1 con el estado inicial de n2.
     """
-    n1.accept.add_transition("", n2.start)
-    all_states = n1.states + n2.states
-    return NFA(n1.start, n2.accept, all_states)
+    # Copiar transiciones de n2.start a n1.accept
+    for symbol, dests in n2.start.transitions.items():
+        for dest in dests:
+            n1.accept.add_transition(symbol, dest)
+
+    # Redirigir cualquier transición que apunte a n2.start para que apunte a n1.accept
+    for s in n2.states:
+        for symbol, dests in list(s.transitions.items()):
+            if n2.start in dests:
+                s.transitions[symbol] = [n1.accept if d == n2.start else d for d in dests]
+
+    # Filtrar el estado inicial de n2, que ahora está fusionado con n1.accept
+    other_states = [s for s in n2.states if s != n2.start]
+    all_states = n1.states + other_states
+
+    # El nuevo estado de aceptación es n2.accept (o n1.accept si n2.accept era n2.start)
+    new_accept = n1.accept if n2.accept == n2.start else n2.accept
+
+    return NFA(n1.start, new_accept, all_states)
 
 
 def nfa_union(n1: NFA, n2: NFA) -> NFA:
@@ -203,11 +219,14 @@ def _nfa_for_string(s: str) -> NFA:
 def _nfa_for_variable() -> NFA:
     """
     NFA para el patrón [A-C]: A | B | C
+    Simplificado a una transición múltiple directa entre dos estados.
     """
-    return nfa_union(
-        nfa_union(nfa_symbol("A"), nfa_symbol("B")),
-        nfa_symbol("C")
-    )
+    qi = Estado(f"s{_new_state_id()}")
+    qf = Estado(f"s{_new_state_id()}")
+    qi.add_transition("A", qf)
+    qi.add_transition("B", qf)
+    qi.add_transition("C", qf)
+    return NFA(qi, qf, [qi, qf])
 
 
 def _nfa_for_whitespace() -> NFA:
@@ -216,6 +235,63 @@ def _nfa_for_whitespace() -> NFA:
     """
     space_nfa = nfa_union(nfa_symbol(" "), nfa_symbol("\t"))
     return nfa_kleene(space_nfa)
+
+
+def nfa_multi_union(nfas: List[NFA]) -> NFA:
+    """
+    Realiza la unión de múltiples NFAs en uno solo.
+    Crea un único estado inicial con ε-transiciones a los estados iniciales de todos los NFAs,
+    y conecta todos los estados finales de los NFAs a un único estado de aceptación con ε-transiciones.
+    """
+    qi = Estado(f"s{_new_state_id()}")
+    qf = Estado(f"s{_new_state_id()}")
+
+    all_states = [qi]
+    for n in nfas:
+        qi.add_transition("", n.start)
+        n.accept.add_transition("", qf)
+        all_states.extend(n.states)
+    all_states.append(qf)
+
+    return NFA(qi, qf, all_states)
+
+
+def reindex_nfa(nfa: NFA):
+    """
+    Re-indexa los estados del NFA realizando un recorrido BFS
+    desde el estado inicial para que q0 sea siempre el estado inicial
+    y el resto de estados tengan nombres correlativos q1, q2, etc.
+    """
+    visited = set()
+    queue = [nfa.start]
+    ordered_states = []
+
+    while queue:
+        current = queue.pop(0)
+        if current not in visited:
+            visited.add(current)
+            ordered_states.append(current)
+            
+            # Agregar destinos de las transiciones.
+            # Ordenamos las transiciones para procesar primero las transiciones epsilon
+            # y luego las transiciones con símbolos en orden alfabético.
+            sorted_symbols = sorted(current.transitions.keys(), key=lambda s: (s != '', s))
+            for symbol in sorted_symbols:
+                for dest in current.transitions[symbol]:
+                    if dest not in visited and dest not in queue:
+                        queue.append(dest)
+
+    # Agregar cualquier estado huérfano
+    for s in nfa.states:
+        if s not in visited:
+            ordered_states.append(s)
+
+    # Re-asignar IDs y etiquetas
+    for idx, s in enumerate(ordered_states):
+        s.id = idx
+        s.label = f"q{idx}"
+
+    nfa.states = ordered_states
 
 
 def construir_nfa_tokens() -> NFA:
@@ -241,12 +317,11 @@ def construir_nfa_tokens() -> NFA:
     nfa_paren_l = nfa_symbol("(")
     nfa_paren_r = nfa_symbol(")")
 
-    # Unión de todos los tokens:  AND | OR | NOT | [A-C] | ( | )
-    nfa_all = nfa_union(nfa_and, nfa_or)
-    nfa_all = nfa_union(nfa_all, nfa_not)
-    nfa_all = nfa_union(nfa_all, nfa_var)
-    nfa_all = nfa_union(nfa_all, nfa_paren_l)
-    nfa_all = nfa_union(nfa_all, nfa_paren_r)
+    # Unión multi-vía de todos los sub-NFAs
+    nfa_all = nfa_multi_union([nfa_and, nfa_or, nfa_not, nfa_var, nfa_paren_l, nfa_paren_r])
+
+    # Re-indexar los estados para que q0 sea el inicial y sean consecutivos q0, q1, ...
+    reindex_nfa(nfa_all)
 
     return nfa_all
 

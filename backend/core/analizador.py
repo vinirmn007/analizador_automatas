@@ -101,6 +101,8 @@ class AnalizadorSintactico:
         while token is not None and token.tipo == 'OPERADOR_OR':
             self.avanzar()  # Consumir 'OR'
             nodo_der = self.Term()
+            if not nodo_izq.valor.startswith("Exp ->"):
+                nodo_izq = Nodo("Exp -> Term", [nodo_izq])
             nodo_izq = Nodo("Exp -> Exp OR Term", [nodo_izq, Nodo(token.valor), nodo_der])
             token = self.obtener_token_actual()
 
@@ -118,6 +120,8 @@ class AnalizadorSintactico:
         while token is not None and token.tipo == 'OPERADOR_AND':
             self.avanzar()  # Consumir 'AND'
             nodo_der = self.Factor()
+            if not nodo_izq.valor.startswith("Term ->"):
+                nodo_izq = Nodo("Term -> Factor", [nodo_izq])
             nodo_izq = Nodo("Term -> Term AND Factor", [nodo_izq, Nodo(token.valor), nodo_der])
             token = self.obtener_token_actual()
 
